@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "servers": [
+    { "id": "one", "name": "公司", "host": "198.51.100.5", "key": "ab+/cd=", "color": "blue" },
+    { "id": "two", "name": "家里", "host": "203.0.113.22", "key": "", "color": "emerald" }
+  ],
+  "devices": [
+    {
+      "id": "d1",
+      "serverId": "one",
+      "name": "办公室电脑",
+      "peerId": "123456789",
+      "note": "靠窗工位",
+      "forceRelay": true
+    },
+    {
+      "id": "d2",
+      "serverId": "two",
+      "name": "家里电脑",
+      "peerId": "123456789",
+      "note": "书房",
+      "forceRelay": false
+    }
+  ],
+  "recent": [
+    {
+      "id": "legacy-0",
+      "serverId": "one",
+      "peerId": "123456789",
+      "launchedAt": "2026-09-19T05:00:00.000Z",
+      "forceRelay": false
+    }
+  ],
+  "selectedServerId": "two",
+  "rustdeskPath": "D:\\RustDesk\\rustdesk.exe"
+}

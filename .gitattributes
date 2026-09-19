@@ -1,0 +1,5 @@
+# 跨平台统一文本换行，图片保持二进制内容。
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
