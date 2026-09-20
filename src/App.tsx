@@ -332,7 +332,7 @@ export default function App() {
             <ChevronRight className="ml-auto" size={15} />
           </button>
           <div className="version">
-            <span>v0.3.0</span>
+            <span>v0.3.1</span>
           </div>
         </div>
       </aside>

@@ -12,7 +12,9 @@
 
 使用安装包**不需要安装 Rust 或 Node.js**。本工具需要配合已安装的 [RustDesk 客户端](https://github.com/rustdesk/rustdesk/releases) 使用，不包含 RustDesk 本身。
 
-在 [GitHub Actions](https://github.com/Wing-Li/RustDeskSwitcher2/actions/workflows/build.yml) 中打开一次成功的构建，在页面底部的 **Artifacts** 下载对应系统的压缩包（需登录 GitHub），解压后运行安装包：
+在 [GitHub Releases](https://github.com/Wing-Li/RustDeskSwitcher2/releases/latest) 的 **Assets** 中直接下载 Windows `.exe` 或 macOS `.dmg` 安装包，无需登录 GitHub；同页提供 `SHA256SUMS.txt` 校验文件。
+
+也可以在 [GitHub Actions](https://github.com/Wing-Li/RustDeskSwitcher2/actions/workflows/build.yml) 中打开一次成功的构建，在页面底部的 **Artifacts** 下载对应系统的压缩包（需登录 GitHub），解压后运行安装包：
 
 | 系统        | 构建产物                           | 安装方式                                                   |
 | ----------- | ---------------------------------- | ---------------------------------------------------------- |
@@ -20,7 +22,13 @@
 | macOS       | `rustdesk-switcher-macos-latest`   | 打开 `.dmg`，将应用拖入「应用程序」                        |
 | Linux       | `rustdesk-switcher-ubuntu-24.04`   | 使用系统软件安装器安装 `.deb`                              |
 
-Windows 需要 WebView2 运行时，安装程序会在缺失时引导安装。当前构建未配置代码签名；macOS 安装包的架构由构建机器决定。Actions 产物保留 14 天，也可以按下方说明自行构建。
+Windows 需要 WebView2 运行时，安装程序会在缺失时引导安装；Windows 安装包未配置发行者签名。macOS 从 0.3.1 起使用完整的免费 ad-hoc 签名，未使用 Developer ID 证书，也未经过 Apple 公证。安装包架构以文件名为准，`arm64` / `aarch64` 适用于 Apple Silicon（M 系列）Mac。Actions 产物保留 14 天，也可以按下方说明自行构建。
+
+### macOS 首次打开
+
+1. 下载最新的 `.dmg`，将应用拖入「应用程序」；若已有 0.3.0，退出旧程序后替换应用，连接资料保存在独立目录中。
+2. 打开应用。如提示无法验证开发者或 Apple 无法检查恶意软件，在确认下载来源后，进入「系统设置 → 隐私与安全性」，点击「仍要打开」并按系统提示确认。
+3. 免费签名用于保证应用包的签名结构完整，不等同于 Apple 认证；首次手动允许后，通常可直接打开。步骤详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
 
 ## 使用
 
@@ -89,13 +97,13 @@ Windows 输出：
 
 ```sh
 # 在 macOS 上构建
-npm run tauri build -- --bundles dmg
+npm run tauri build -- --bundles app,dmg
 
 # 在 Linux 上构建
 npm run tauri build -- --bundles deb
 ```
 
-已提供 Windows、macOS、Linux 的 GitHub Actions 构建流程；安装包需要在相应操作系统构建。构建状态见上方徽章；实际桌面交互以 Windows 本地验证为准，macOS/Linux 尚需对应平台实机验证。
+已提供 Windows、macOS、Linux 的 GitHub Actions 构建流程；安装包需要在相应操作系统构建。macOS 自动加载 `src-tauri/tauri.macos.conf.json` 的免费签名配置，CI 会在上传前运行 `codesign --verify --deep --strict`。构建状态见上方徽章，实机验证范围见 [验证记录](docs/验证记录.md)。
 
 ## 测试
 
