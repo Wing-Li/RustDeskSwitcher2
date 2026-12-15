@@ -7,6 +7,7 @@ export interface ServerProfile {
   key: string;
   color: string;
 }
+export type ServerAddress = Pick<ServerProfile, "host" | "key">;
 export interface RecentConnection {
   id: string;
   serverId: string;

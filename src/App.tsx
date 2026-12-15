@@ -6,6 +6,7 @@ import {
   Check,
   ChevronRight,
   Clock3,
+  Copy,
   FolderSync,
   Globe2,
   HardDrive,
@@ -26,6 +27,11 @@ import {
 import { RecentEditor, errorText, ServerEditor, Settings } from "./components/Editors";
 import { Modal } from "./components/Modal";
 import { desktop, discoverClient, exportConfig, launchConnection, pickImport } from "./lib/bridge";
+import {
+  copyConnection,
+  parseSharedConnection,
+  type SharedConnection,
+} from "./lib/sharedConnection";
 import { useAppData } from "./lib/useAppData";
 import { normalizePeerId, parseImport } from "./lib/validation";
 import {
@@ -33,11 +39,13 @@ import {
   type ClientInfo,
   type ConnectionMode,
   type RecentConnection,
+  type ServerAddress,
   type ServerProfile,
 } from "./types";
 import "./App.css";
 
 type Toast = { text: string; error: boolean };
+const invalidShare = "共享连接格式无效，请重新复制完整的连接串。";
 type Confirmation = { title: string; text: string; button: string; action: () => Promise<unknown> };
 const dateLabel = (value: string) =>
   new Date(value).toLocaleString("zh-CN", {
@@ -56,7 +64,7 @@ function Brand() {
       </div>
       <div>
         <strong>
-          RustDesk <span>Switcher</span>
+          RustDesk<span>Switcher2</span>
         </strong>
       </div>
     </div>
@@ -73,7 +81,7 @@ export default function App() {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [query, setQuery] = useState("");
-  const [peerId, setPeerId] = useState("");
+  const [quickValue, setQuickValue] = useState<string | SharedConnection>("");
   const [forceRelay, setForceRelay] = useState(false);
   const [connecting, setConnecting] = useState<ConnectionMode | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
@@ -127,13 +135,26 @@ export default function App() {
     );
 
   const server = data.servers.find((item) => item.id === data.selectedServerId)!;
+  const shared = typeof quickValue === "string" ? parseSharedConnection(quickValue) : quickValue;
+  const quickText = typeof quickValue === "string" ? quickValue : quickValue.peerId;
+  // 多个本地配置指向相同服务器时，优先保留当前分组及其设备备注。
+  const sharedProfile =
+    shared &&
+    [server, ...data.servers].find(
+      (item) => item.host === shared.server.host && item.key === shared.server.key,
+    );
   const recent = data.recent.filter((item) => item.serverId === server.id);
   const filteredRecent = recent.filter((item) =>
     `${item.peerId} ${item.name} ${item.note}`.toLowerCase().includes(query.toLowerCase()),
   );
   const busy = saving || connecting !== null;
 
-  async function connect(rawId: string, relay: boolean, mode: ConnectionMode = "remote") {
+  async function connect(
+    rawId: string,
+    relay: boolean,
+    mode: ConnectionMode = "remote",
+    target: string | ServerAddress = server.id,
+  ) {
     if (connecting || saving) return;
     let normalized: string;
     try {
@@ -152,18 +173,26 @@ export default function App() {
           return;
         }
       }
-      await launchConnection(server.id, normalized, relay, mode);
+      await launchConnection(target, normalized, relay, mode);
+      const message =
+        mode === "file-transfer"
+          ? `已向 RustDesk 发起文件传输：${normalized}`
+          : `已向 RustDesk 发起连接：${normalized}`;
+      if (typeof target !== "string") {
+        notify(message);
+        return;
+      }
       try {
         await commit((previous) => {
           const existing = previous.recent.find(
-            (item) => item.serverId === server.id && item.peerId === normalized,
+            (item) => item.serverId === target && item.peerId === normalized,
           );
           return {
             ...previous,
             recent: [
               {
                 id: existing?.id ?? crypto.randomUUID(),
-                serverId: server.id,
+                serverId: target,
                 peerId: normalized,
                 name: existing?.name ?? "",
                 note: existing?.note ?? "",
@@ -171,16 +200,12 @@ export default function App() {
                 forceRelay: relay,
               },
               ...previous.recent.filter(
-                (item) => !(item.serverId === server.id && item.peerId === normalized),
+                (item) => !(item.serverId === target && item.peerId === normalized),
               ),
             ].slice(0, MAX_RECENT_CONNECTIONS),
           };
         });
-        notify(
-          mode === "file-transfer"
-            ? `已向 RustDesk 发起文件传输：${normalized}`
-            : `已向 RustDesk 发起连接：${normalized}`,
-        );
+        notify(message);
       } catch (e) {
         notify(`连接请求已发出，但历史记录保存失败：${errorText(e)}`, true);
       }
@@ -226,7 +251,7 @@ export default function App() {
         action: async () => {
           await commit(() => imported);
           setQuery("");
-          setPeerId("");
+          setQuickValue("");
           notify("全部配置已导入");
         },
       });
@@ -278,7 +303,7 @@ export default function App() {
                 void perform(async () => {
                   await commit((previous) => ({ ...previous, selectedServerId: item.id }));
                   setQuery("");
-                  setPeerId("");
+                  setQuickValue("");
                 })
               }
             >
@@ -420,7 +445,16 @@ export default function App() {
                   button instanceof HTMLButtonElement && button.value === "file-transfer"
                     ? "file-transfer"
                     : "remote";
-                void connect(peerId, forceRelay, mode);
+                if (!shared && quickText.includes("@")) {
+                  notify(invalidShare, true);
+                  return;
+                }
+                void connect(
+                  shared?.peerId ?? quickText,
+                  shared?.forceRelay ?? forceRelay,
+                  mode,
+                  sharedProfile?.id ?? shared?.server,
+                );
               }}
             >
               <label className="sr-only" htmlFor="quick-peer">
@@ -433,13 +467,41 @@ export default function App() {
                     ref={quickInput}
                     id="quick-peer"
                     required
-                    maxLength={100}
                     spellCheck={false}
                     autoComplete="off"
-                    placeholder="输入远程设备 ID"
-                    value={peerId}
-                    onChange={(e) => setPeerId(e.target.value)}
+                    placeholder="输入设备 ID 或粘贴共享连接"
+                    value={quickText}
+                    onChange={(e) => setQuickValue(e.target.value)}
+                    onPaste={(e) => {
+                      const text = e.clipboardData.getData("text/plain");
+                      if (!text.includes("@")) {
+                        if (shared) {
+                          e.preventDefault();
+                          setQuickValue(text);
+                        }
+                        return;
+                      }
+                      e.preventDefault();
+                      // 整条粘贴时只显示设备 ID，不在输入框回显地址和公钥。
+                      const connection = parseSharedConnection(text);
+                      setQuickValue(connection ?? "");
+                      if (!connection) notify(invalidShare, true);
+                      else setToast(null);
+                    }}
                   />
+                  {shared && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="清除共享连接"
+                      onClick={() => {
+                        setQuickValue("");
+                        quickInput.current?.focus();
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
                   <kbd>Enter ↵</kbd>
                 </div>
                 <div className="quick-actions">
@@ -474,10 +536,18 @@ export default function App() {
                 </div>
               </div>
               <div className="quick-bottom">
+                {shared && (
+                  <span className="shared-hint">
+                    {sharedProfile
+                      ? `共享连接 · ${sharedProfile.name}`
+                      : "共享连接 · 临时服务器，不保存记录"}
+                  </span>
+                )}
                 <label className="checkbox-label">
                   <input
                     type="checkbox"
-                    checked={forceRelay}
+                    checked={shared?.forceRelay ?? forceRelay}
+                    disabled={!!shared}
                     onChange={(e) => setForceRelay(e.target.checked)}
                   />
                   使用中继连接
@@ -527,6 +597,22 @@ export default function App() {
                       {item.note && <p className="recent-note">{item.note}</p>}
                     </div>
                     <div className="recent-actions">
+                      <button
+                        className="icon-button"
+                        title="复制连接，包含服务器地址及已配置的公钥"
+                        aria-label={`复制${item.name || item.peerId}的连接`}
+                        disabled={busy}
+                        onClick={() =>
+                          void perform(async () => {
+                            await copyConnection(item, server);
+                            notify(
+                              "连接已复制，可粘贴到 RustDesk 远程 ID 或「快速连接」。请仅分享给可信的人。",
+                            );
+                          })
+                        }
+                      >
+                        <Copy size={16} />
+                      </button>
                       <button
                         className="icon-button"
                         title="编辑备注"

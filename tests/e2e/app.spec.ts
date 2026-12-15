@@ -71,6 +71,44 @@ test("最近连接支持修改备注、搜索和单独删除，同 ID 跨服务�
   await expect(page.getByRole("heading", { name: "家里电脑" })).toBeVisible();
 });
 
+test("复制单条连接后可直接粘贴到快速连接，预览不写入临时服务器", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const data = await seed(page);
+  await expect(page).toHaveTitle("RustDeskSwitcher2");
+  await expect(page.locator(".brand strong")).toHaveText("RustDeskSwitcher2");
+  await page.getByLabel("使用中继连接").check();
+  await page.getByRole("button", { name: "复制办公室电脑的连接" }).click();
+  await expect(page.getByRole("status")).toContainText("连接已复制");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "123456789@198.51.100.5?key=ab+/cd=",
+  );
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), previewKey)).toEqual(
+    data,
+  );
+
+  await page.evaluate((key) => localStorage.removeItem(key), previewKey);
+  await page.reload();
+  const input = page.getByLabel("远程设备 ID", { exact: true });
+  await input.press("ControlOrMeta+v");
+  await expect(input).toHaveValue("123456789");
+  await expect(page.getByText(/临时服务器/)).toBeVisible();
+  await expect(page.getByLabel("使用中继连接")).toBeDisabled();
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("浏览器预览无法启动");
+  expect(await page.evaluate((key) => localStorage.getItem(key), previewKey)).toBeNull();
+});
+
+test("缺少异步剪贴板接口时仍能通过复制事件写入纯文本", async ({ page }) => {
+  await seed(page);
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await page.getByLabel("复制办公室电脑的连接").click();
+  await expect(page.getByRole("status")).toContainText("连接已复制");
+  const input = page.getByLabel("远程设备 ID", { exact: true });
+  await input.press("ControlOrMeta+v");
+  await expect(input).toHaveValue("123456789");
+  await expect(page.getByText("共享连接 · 公司")).toBeVisible();
+});
+
 test("浏览器预览明确拒绝启动，不伪造连接历史", async ({ page }) => {
   await page.getByLabel("远程设备 ID", { exact: true }).fill("123456789");
   await page.getByRole("button", { name: "连接设备", exact: true }).click();

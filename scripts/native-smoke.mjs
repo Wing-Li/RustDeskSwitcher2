@@ -44,7 +44,7 @@ const state = {
 };
 await writeFile(path.join(temporary, "connections.json"), JSON.stringify(state), "utf8");
 const app = spawn(
-  path.join(root, "src-tauri", "target", "debug", `rustdesk-switcher${suffix}`),
+  path.join(root, "src-tauri", "target", "debug", `rustdesk-switcher2${suffix}`),
   [],
   {
     cwd: root,

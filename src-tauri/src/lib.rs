@@ -43,7 +43,7 @@ fn discover_client(preferred: String) -> launcher::ClientInfo {
 fn launch_connection(
     app: AppHandle,
     lock: State<StoreLock>,
-    server_id: String,
+    server: model::ConnectionServer,
     peer_id: String,
     force_relay: bool,
     mode: Option<model::ConnectionMode>,
@@ -52,12 +52,13 @@ fn launch_connection(
         let _guard = lock.0.lock().map_err(|_| "配置正在被其他操作使用。")?;
         storage::load(&data_path(&app)?)?
     };
-    let server = data
-        .servers
-        .iter()
-        .find(|s| s.id == server_id)
-        .ok_or("服务器已被删除，请重新选择。")?;
-    let args = model::connection_args(server, &peer_id, force_relay, mode.unwrap_or_default())?;
+    let args = model::connection_args(
+        &data,
+        &server,
+        &peer_id,
+        force_relay,
+        mode.unwrap_or_default(),
+    )?;
     let client = launcher::discover(&data.rustdesk_path);
     let path = client
         .path
@@ -104,12 +105,13 @@ pub fn run() {
                 menu::{Menu, MenuItem},
                 tray::TrayIconBuilder,
             };
-            let show = MenuItem::with_id(app, "show", "打开连接管理器", true, None::<&str>)?;
+            let show =
+                MenuItem::with_id(app, "show", "打开 RustDeskSwitcher2", true, None::<&str>)?;
             let hide = MenuItem::with_id(app, "hide", "收起到托盘", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
             let mut tray = TrayIconBuilder::new()
-                .tooltip("RustDesk 连接管理器")
+                .tooltip("RustDeskSwitcher2")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_window(app),
@@ -128,5 +130,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("无法启动 RustDesk 连接管理器");
+        .expect("无法启动 RustDeskSwitcher2");
 }

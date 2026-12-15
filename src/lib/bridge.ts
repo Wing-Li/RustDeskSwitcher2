@@ -1,6 +1,12 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { createDefaultData, type AppData, type ClientInfo, type ConnectionMode } from "../types";
+import {
+  createDefaultData,
+  type AppData,
+  type ClientInfo,
+  type ConnectionMode,
+  type ServerAddress,
+} from "../types";
 import { exportData, parseImport } from "./validation";
 
 export const desktop = isTauri();
@@ -19,13 +25,13 @@ export async function discoverClient(path = ""): Promise<ClientInfo> {
   return invoke("discover_client", { preferred: path });
 }
 export async function launchConnection(
-  serverId: string,
+  server: string | ServerAddress,
   peerId: string,
   forceRelay: boolean,
   mode: ConnectionMode = "remote",
 ): Promise<void> {
   if (!desktop) throw new Error("浏览器预览无法启动 RustDesk，请在桌面应用中发起连接。");
-  return invoke("launch_connection", { serverId, peerId, forceRelay, mode });
+  return invoke("launch_connection", { server, peerId, forceRelay, mode });
 }
 export async function pickClient(): Promise<string | null> {
   if (!desktop) throw new Error("请在桌面应用中选择 RustDesk 程序。");
@@ -37,7 +43,7 @@ export async function exportConfig(data: AppData): Promise<boolean> {
   if (desktop) {
     const path = await save({
       title: "导出全部配置",
-      defaultPath: "rustdesk-switcher-config.json",
+      defaultPath: "rustdesk-switcher2-config.json",
       filters: [{ name: "JSON 配置", extensions: ["json"] }],
     });
     if (!path) return false;
@@ -48,7 +54,7 @@ export async function exportConfig(data: AppData): Promise<boolean> {
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = "rustdesk-switcher-config.json";
+    link.download = "rustdesk-switcher2-config.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

@@ -99,19 +99,22 @@ pub fn validate_host(host: &str) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn validate_server(server: &ServerProfile) -> Result<(), String> {
-    if server.name.trim().is_empty() || server.name.chars().count() > 60 {
-        return Err("服务器名称无效。".into());
-    }
-    validate_host(&server.host)?;
-    if server.key.len() > 256
-        || !server
-            .key
+fn validate_address(host: &str, key: &str) -> Result<(), String> {
+    validate_host(host)?;
+    if key.len() > 256
+        || !key
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"+/=_-".contains(&c))
     {
         return Err("服务器公钥格式无效。".into());
     }
+    Ok(())
+}
+pub fn validate_server(server: &ServerProfile) -> Result<(), String> {
+    if server.name.trim().is_empty() || server.name.chars().count() > 60 {
+        return Err("服务器名称无效。".into());
+    }
+    validate_address(&server.host, &server.key)?;
     if !["blue", "violet", "emerald", "amber", "rose"].contains(&server.color.as_str()) {
         return Err("服务器标识颜色无效。".into());
     }
@@ -231,14 +234,39 @@ pub enum ConnectionMode {
     FileTransfer,
 }
 
+// 本地连接按标识查配置，临时连接只接收地址和公钥，启动路径始终由本机决定。
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ConnectionServer {
+    Saved(String),
+    Shared { host: String, key: String },
+}
+
 // 参数作为独立 argv 传给 RustDesk，禁止将用户输入交给 shell 解释。
 pub fn connection_args(
-    server: &ServerProfile,
+    data: &AppData,
+    server: &ConnectionServer,
     peer_id: &str,
     relay: bool,
     mode: ConnectionMode,
 ) -> Result<Vec<String>, String> {
-    validate_server(server)?;
+    let (host, key) = match server {
+        ConnectionServer::Saved(id) => {
+            let profile = data
+                .servers
+                .iter()
+                .find(|s| s.id == *id)
+                .ok_or("服务器已被删除，请重新选择。")?;
+            (&profile.host, &profile.key)
+        }
+        ConnectionServer::Shared { host, key } => {
+            if host.contains(['&', '=', '%']) || (host == "public" && !key.is_empty()) {
+                return Err("共享连接的服务器地址或公钥无效。".into());
+            }
+            (host, key)
+        }
+    };
+    validate_address(host, key)?;
     let peer = normalize_peer_id(peer_id)?;
     // RustDesk 会将 --connect 再转成 URI。直接使用编码后的 URI，避免
     // Base64 公钥中的 + 被解码为空格，以及 --relay 产生第二个问号。
@@ -246,10 +274,10 @@ pub fn connection_args(
         ConnectionMode::Remote => "connect",
         ConnectionMode::FileTransfer => "file-transfer",
     };
-    let mut target = url::Url::parse(&format!("rustdesk://{action}/{peer}@{}", server.host))
+    let mut target = url::Url::parse(&format!("rustdesk://{action}/{peer}@{host}"))
         .map_err(|_| "无法生成连接地址。")?;
-    if server.host != "public" && !server.key.is_empty() {
-        target.query_pairs_mut().append_pair("key", &server.key);
+    if host != "public" && !key.is_empty() {
+        target.query_pairs_mut().append_pair("key", key);
     }
     if relay {
         target.query_pairs_mut().append_pair("relay", "true");
@@ -262,12 +290,24 @@ mod tests {
     use super::*;
     #[test]
     fn cross_server_args_keep_key_and_port() {
-        let server = ServerProfile {
-            host: "rd.example.com:21116".into(),
-            key: "ab+/cd=".into(),
-            ..AppData::default().servers.remove(0)
-        };
-        let args = connection_args(&server, "123 456 789", true, ConnectionMode::Remote).unwrap();
+        let mut data = AppData::default();
+        let profile = &mut data.servers[0];
+        profile.host = "rd.example.com:21116".into();
+        profile.key = "ab+/cd=".into();
+        let server = ConnectionServer::Saved(profile.id.clone());
+        let args =
+            connection_args(&data, &server, "123 456 789", true, ConnectionMode::Remote).unwrap();
+        let shared: ConnectionServer =
+            serde_json::from_str(r#"{"host":"rd.example.com:21116","key":"ab+/cd="}"#).unwrap();
+        let temporary = connection_args(
+            &AppData::default(),
+            &shared,
+            "123456789",
+            true,
+            ConnectionMode::Remote,
+        )
+        .unwrap();
+        assert_eq!(temporary, args);
         assert_eq!(args.len(), 1);
         let uri = url::Url::parse(&args[0]).unwrap();
         assert_eq!(uri.path(), "/123456789@rd.example.com:21116");
@@ -280,7 +320,8 @@ mod tests {
     fn public_target_omits_key() {
         assert_eq!(
             connection_args(
-                &AppData::default().servers[0],
+                &AppData::default(),
+                &ConnectionServer::Saved("public".into()),
                 "office-1",
                 false,
                 ConnectionMode::Remote
@@ -288,6 +329,30 @@ mod tests {
             .unwrap(),
             vec!["rustdesk://connect/office-1@public"]
         );
+    }
+    #[test]
+    fn rejects_invalid_shared_targets_and_missing_profiles() {
+        let data = AppData::default();
+        let connect =
+            |server| connection_args(&data, &server, "123", false, ConnectionMode::Remote);
+        assert!(connect(ConnectionServer::Saved("missing".into())).is_err());
+        for (host, key) in [
+            ("rd.example.com?relay=true", ""),
+            ("rd.example.com", "a&password=x"),
+            ("rd.example.com&relay=true", ""),
+            ("public", "x"),
+            ("rd.example.com:0", ""),
+        ] {
+            assert!(connect(ConnectionServer::Shared {
+                host: host.into(),
+                key: key.into()
+            })
+            .is_err());
+        }
+        assert!(serde_json::from_str::<ConnectionServer>(
+            r#"{"host":"rd.example.com","key":"","rustdeskPath":"other"}"#
+        )
+        .is_err());
     }
     #[test]
     fn rejects_injected_targets() {
@@ -308,13 +373,18 @@ mod tests {
     }
     #[test]
     fn file_transfer_keeps_server_key_and_relay_and_rejects_unknown_modes() {
-        let server = ServerProfile {
+        let server = ConnectionServer::Shared {
             host: "rd.example.com:21116".into(),
             key: "ab+/cd=".into(),
-            ..AppData::default().servers.remove(0)
         };
-        let args =
-            connection_args(&server, "123 456 789", true, ConnectionMode::FileTransfer).unwrap();
+        let args = connection_args(
+            &AppData::default(),
+            &server,
+            "123 456 789",
+            true,
+            ConnectionMode::FileTransfer,
+        )
+        .unwrap();
         assert_eq!(args.len(), 1);
         let uri = url::Url::parse(&args[0]).unwrap();
         assert_eq!(uri.host_str(), Some("file-transfer"));
@@ -324,7 +394,8 @@ mod tests {
         assert_eq!(query.get("relay").unwrap(), "true");
         assert_eq!(
             connection_args(
-                &AppData::default().servers[0],
+                &AppData::default(),
+                &ConnectionServer::Saved("public".into()),
                 "office-1",
                 false,
                 ConnectionMode::FileTransfer

@@ -30,6 +30,7 @@ dist-ssr
 !.env.example
 connections.json
 rustdesk-switcher-config*.json
+rustdesk-switcher2-config*.json
 
 # 编辑器文件
 .vscode/*

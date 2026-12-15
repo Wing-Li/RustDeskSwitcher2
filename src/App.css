@@ -225,10 +225,13 @@
     order: 2;
   }
   .quick-bottom {
-    @apply mt-3.5 flex items-center justify-end text-[11px] text-slate-500;
+    @apply mt-3.5 flex items-center justify-end gap-3 text-[11px] text-slate-500;
+  }
+  .shared-hint {
+    @apply mr-auto min-w-0 truncate text-xs text-brand;
   }
   .checkbox-label {
-    @apply flex items-center gap-2 text-xs font-normal text-slate-600;
+    @apply flex shrink-0 items-center gap-2 text-xs font-normal text-slate-600;
   }
   .recent-section {
     @apply mt-8;
@@ -294,7 +297,7 @@
     @apply min-w-0 flex-1;
   }
   .recent-actions {
-    @apply flex shrink-0 items-center gap-1;
+    @apply flex flex-wrap items-center gap-1;
   }
   .recent-note {
     @apply whitespace-pre-wrap break-words;
@@ -303,7 +306,7 @@
     @apply truncate text-sm font-medium;
   }
   .recent-item p {
-    @apply mt-1 text-[11px] text-slate-500;
+    @apply mt-1 break-words text-[11px] text-slate-500;
   }
   .recent-item p span {
     @apply ml-2 text-slate-400;
@@ -562,6 +565,13 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 10px;
+  }
+  .shared-hint {
+    max-width: 100%;
+  }
+  .recent-actions .button-secondary.small {
+    padding-inline: 7px;
+    gap: 4px;
   }
   .empty-state {
     min-height: 285px;

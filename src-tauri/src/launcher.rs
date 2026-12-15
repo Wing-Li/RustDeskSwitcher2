@@ -24,10 +24,10 @@ fn executable(path: &Path) -> Option<PathBuf> {
         return None;
     }
     // 防止误选管理器自身，导致单实例窗口只被聚焦而没有启动 RustDesk。
-    if path
-        .file_stem()
-        .is_some_and(|name| name.eq_ignore_ascii_case("rustdesk-switcher"))
-    {
+    if path.file_stem().is_some_and(|name| {
+        name.eq_ignore_ascii_case(env!("CARGO_PKG_NAME"))
+            || name.eq_ignore_ascii_case("rustdesk-switcher")
+    }) {
         return None;
     }
     if let (Ok(candidate), Ok(current)) = (

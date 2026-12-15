@@ -177,3 +177,116 @@ it("最近记录的文件传输使用该设备的中继设置，启动失败不�
   const saved = vi.mocked(saveData).mock.lastCall![0];
   expect(saved.recent).toEqual([{ ...recent, launchedAt: expect.any(String) }]);
 });
+
+it("复制仅写入连接参数，粘贴后按回车与原记录再次连接一致", async () => {
+  const user = userEvent.setup();
+  const data = createDefaultData();
+  const server = {
+    ...data.servers[0],
+    id: "company",
+    name: "公司",
+    host: "rd.example.com:21116",
+    key: "ab+/cd=",
+  };
+  data.servers.push(server);
+  data.selectedServerId = server.id;
+  data.recent = [
+    {
+      id: "r1",
+      serverId: server.id,
+      peerId: "123456789",
+      name: "办公室",
+      note: "靠窗",
+      forceRelay: true,
+      launchedAt: null,
+    },
+  ];
+  vi.mocked(loadData).mockResolvedValue(data);
+  vi.mocked(discoverClient).mockResolvedValue({ path: "/fake", platform: "macos" });
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "复制办公室的连接" }));
+  await screen.findByText(/连接已复制/);
+  expect(await navigator.clipboard.readText()).toBe("123456789/r@rd.example.com:21116?key=ab+/cd=");
+  expect(document.body).not.toHaveTextContent(server.key);
+  expect(launchConnection).not.toHaveBeenCalled();
+  expect(saveData).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "再次连接" }));
+  await waitFor(() => expect(saveData).toHaveBeenCalledTimes(1));
+  const original = vi.mocked(launchConnection).mock.lastCall!;
+  expect(original).toEqual(["company", "123456789", true, "remote"]);
+  await user.click(screen.getByRole("button", { name: "公共服务器" }));
+  await screen.findByRole("heading", { name: "公共服务器" });
+  const input = screen.getByLabelText("远程设备 ID");
+  await user.click(input);
+  await user.paste();
+  expect(input).toHaveValue("123456789");
+  expect(screen.getByText("共享连接 · 公司")).toBeVisible();
+  expect(screen.getByLabelText("使用中继连接")).toBeChecked();
+  expect(screen.getByLabelText("使用中继连接")).toBeDisabled();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(launchConnection).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(launchConnection).mock.lastCall).toEqual(original);
+  await waitFor(() => expect(saveData).toHaveBeenCalledTimes(3));
+  const saved = vi.mocked(saveData).mock.lastCall![0];
+  expect(saved.selectedServerId).toBe("public");
+  expect(saved.recent).toEqual([{ ...data.recent[0], launchedAt: expect.any(String) }]);
+});
+
+it("同地址不同公钥按临时服务器启动，不借用当前配置或覆盖历史，清除后恢复手动中继", async () => {
+  const user = userEvent.setup();
+  const data = createDefaultData();
+  data.servers[0].host = "rd.example.com";
+  data.servers[0].key = "old";
+  vi.mocked(loadData).mockResolvedValue(data);
+  vi.mocked(discoverClient).mockResolvedValue({ path: "/fake", platform: "macos" });
+  render(<App />);
+  await user.click(await screen.findByLabelText("使用中继连接"));
+  const input = screen.getByLabelText("远程设备 ID");
+  await user.click(input);
+  await user.paste("office-1@rd.example.com?key=ab+/cd=");
+  expect(screen.getByLabelText("使用中继连接")).not.toBeChecked();
+  await user.keyboard("{Enter}");
+  await screen.findByText(/已向 RustDesk 发起连接/);
+  expect(launchConnection).toHaveBeenCalledWith(
+    { host: "rd.example.com", key: "ab+/cd=" },
+    "office-1",
+    false,
+    "remote",
+  );
+  expect(saveData).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "清除共享连接" }));
+  expect(input).toHaveValue("");
+  expect(screen.getByLabelText("使用中继连接")).toBeChecked();
+  expect(screen.getByLabelText("使用中继连接")).toBeEnabled();
+  await user.paste("123@host?password=x");
+  expect(await screen.findByRole("alert")).toHaveTextContent("共享连接格式无效");
+  expect(input).toHaveValue("");
+  expect(launchConnection).toHaveBeenCalledTimes(1);
+});
+
+it("剪贴板写入失败时不显示成功或回显连接内容", async () => {
+  const user = userEvent.setup();
+  const data = createDefaultData();
+  data.recent.push({
+    id: "r1",
+    serverId: "public",
+    peerId: "123",
+    name: "",
+    note: "",
+    forceRelay: false,
+    launchedAt: null,
+  });
+  vi.mocked(loadData).mockResolvedValue(data);
+  const write = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValueOnce(new Error("123@public"));
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "复制123的连接" }));
+  expect(write).toHaveBeenCalledWith("123@public");
+  expect(await screen.findByRole("alert")).toHaveTextContent("复制失败");
+  expect(document.body).not.toHaveTextContent("123@public");
+  expect(saveData).not.toHaveBeenCalled();
+  expect(launchConnection).not.toHaveBeenCalled();
+  write.mockRestore();
+});

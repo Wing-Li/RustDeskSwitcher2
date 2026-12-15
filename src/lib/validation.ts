@@ -3,6 +3,7 @@ import {
   MAX_RECENT_CONNECTIONS,
   SERVER_COLORS,
   type AppData,
+  type ServerAddress,
   type ServerProfile,
 } from "../types";
 
@@ -25,14 +26,17 @@ export function normalizeHost(value: string): string {
     throw new Error("服务器地址或端口无效，例如 rd.example.com:21116。");
   }
 }
-export function validateServer(server: ServerProfile): ServerProfile {
-  const name = server.name.trim();
-  if (!name || name.length > 60) throw new Error("服务器名称需为 1～60 个字符。");
+export function validateAddress(server: ServerAddress): ServerAddress {
   const host = normalizeHost(server.host),
     key = server.key.trim();
   if (key.length > 256 || (key && !/^[a-zA-Z0-9+/=_-]+$/.test(key)))
     throw new Error("服务器公钥格式无效，请粘贴服务器的完整公钥。");
-  return { ...server, name, host, key: host === "public" ? "" : key };
+  return { host, key: host === "public" ? "" : key };
+}
+export function validateServer(server: ServerProfile): ServerProfile {
+  const name = server.name.trim();
+  if (!name || name.length > 60) throw new Error("服务器名称需为 1～60 个字符。");
+  return { ...server, name, ...validateAddress(server) };
 }
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value))

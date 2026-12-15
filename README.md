@@ -18,15 +18,15 @@
 
 | 系统        | 构建产物                           | 安装方式                                                   |
 | ----------- | ---------------------------------- | ---------------------------------------------------------- |
-| Windows x64 | `rustdesk-switcher-windows-latest` | 运行 `.exe` 安装程序，之后从开始菜单打开 RustDesk Switcher |
-| macOS       | `rustdesk-switcher-macos-latest`   | 打开 `.dmg`，将应用拖入「应用程序」                        |
-| Linux       | `rustdesk-switcher-ubuntu-24.04`   | 使用系统软件安装器安装 `.deb`                              |
+| Windows x64 | `rustdesk-switcher2-windows-latest` | 运行 `.exe` 安装程序，之后从开始菜单打开 RustDeskSwitcher2 |
+| macOS       | `rustdesk-switcher2-macos-latest`   | 打开 `.dmg`，将应用拖入「应用程序」                        |
+| Linux       | `rustdesk-switcher2-ubuntu-24.04`   | 使用系统软件安装器安装 `.deb`                              |
 
 Windows 需要 WebView2 运行时，安装程序会在缺失时引导安装；Windows 安装包未配置发行者签名。macOS 从 0.3.1 起使用完整的免费 ad-hoc 签名，未使用 Developer ID 证书，也未经过 Apple 公证。安装包架构以文件名为准，`arm64` / `aarch64` 适用于 Apple Silicon（M 系列）Mac。Actions 产物保留 14 天，也可以按下方说明自行构建。
 
 ### macOS 首次打开
 
-1. 下载最新的 `.dmg`，将应用拖入「应用程序」；若已有 0.3.0，退出旧程序后替换应用，连接资料保存在独立目录中。
+1. 下载 `.dmg`，将 RustDeskSwitcher2 拖入「应用程序」。如果装过旧版 RustDesk Switcher，请先从托盘退出旧版。两版共用同一配置目录，原有服务器和最近连接可继续使用。
 2. 打开应用。如提示无法验证开发者或 Apple 无法检查恶意软件，在确认下载来源后，进入「系统设置 → 隐私与安全性」，点击「仍要打开」并按系统提示确认。
 3. 免费签名用于保证应用包的签名结构完整，不等同于 Apple 认证；首次手动允许后，通常可直接打开。步骤详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
 
@@ -36,10 +36,19 @@ Windows 需要 WebView2 运行时，安装程序会在缺失时引导安装；Wi
 2. 若未找到 RustDesk，点击「去设置」→「选择程序」，选中本机 RustDesk 程序（Windows 为 `rustdesk.exe`），保存设置。右上角显示「RustDesk 就绪」时可直接操作；悬停可查看程序路径，点击状态或左下角「应用设置」可修改路径。
 3. 点击左侧「添加服务器」。填写名称、ID 服务器地址和公钥，也可以粘贴 RustDesk 标准服务器配置串。
 4. 选择服务器并输入设备 ID，点击「连接设备」打开远程桌面，或点击「传输文件」打开独立文件传输窗口。按 Enter 默认发起远程连接。密码验证及文件操作由 RustDesk 完成。
-5. 发起过的连接或文件传输会自动保存到「最近连接」，两种入口共享同一设备记录。每条记录支持「再次连接 / 传输文件」，均保留备注。点击铅笔编辑备注，点击垃圾桶删除单条记录。快速入口使用当前勾选的中继设置，列表入口使用该条记录保存的中继设置。
+5. 本地服务器上发起过的连接或文件传输会自动保存到「最近连接」，两种入口共享同一设备记录。每条记录支持「复制」「再次连接」「传输文件」。点击铅笔编辑备注，点击垃圾桶删除单条记录。只输入设备 ID 时使用当前中继设置，列表操作使用该记录保存的中继设置。
 6. 左下角「应用设置」上方提供「导入全部配置 / 导出全部配置」，用于备份、恢复或迁移整个管理器配置。
 
 本应用的服务器选择只作用于从这里发起的连接，RustDesk 自身的默认网络设置保持不变。公共服务器内置为 `public`。
+
+### 分享一条连接
+
+1. 在「最近连接」找到目标设备，点击铅笔左侧的复制图标（两张重叠的纸），将剪贴板里的整行文字发给可信的接收人。复制本身不会启动 RustDesk 或更新历史。
+2. 接收人可直接粘贴到 **RustDesk 的远程 ID 输入框**，点击连接。也可粘贴到 **RustDeskSwitcher2 的「快速连接」**，按 Enter 发起连接。无需导入整份配置，密码验证或远端确认仍由 RustDesk 完成。
+
+连接串包含设备 ID、服务器地址（含端口）、已配置的公钥及中继设置，不含密码、备注或本机程序路径。公共服务器示例为 `123456789@public`。强制中继时在设备 ID 后加 `/r`，例如 `123456789/r@rd.example.com:21116`。自建服务器有公钥时还会附带 `?key=公钥原文`，请完整复制。
+
+本应用粘贴后只显示设备 ID 和服务器提示，中继开关跟随连接串。若地址和公钥匹配本地服务器，发起成功后更新该服务器下的最近连接，保留接收人自己的备注。没有匹配项时使用临时服务器，不保存服务器或历史。点击输入框中的「×」可恢复普通输入。
 
 ## 功能
 
@@ -90,7 +99,7 @@ npm run tauri build
 
 Windows 输出：
 
-- `src-tauri/target/release/rustdesk-switcher.exe`：可直接运行的应用（需要 WebView2）。
+- `src-tauri/target/release/rustdesk-switcher2.exe`：可直接运行的应用（需要 WebView2）。
 - `src-tauri/target/release/bundle/nsis/`：面向当前用户的安装程序。
 
 按平台构建：
@@ -148,7 +157,7 @@ rustdesk://file-transfer/设备ID@服务器地址?key=编码后的公钥&relay=t
 
 仅启用中继时附加 `relay=true`。操作类型由后端枚举限定为远程连接或文件传输。公钥中的 `+`、`/`、`=` 使用标准 URL 查询参数编码，避免 RustDesk URI 解析时改变公钥。不经 shell 解释，也不记录连接公钥。不修改 RustDesk 的 TOML、地址簿、本机 ID 或后台服务。
 
-参考：[RustDesk 1.4.9 连接解析](https://github.com/rustdesk/rustdesk/blob/1.4.9/flutter/lib/common.dart)、[Tauri 2 文档](https://v2.tauri.app/)、[Tailwind CSS Vite 集成](https://tailwindcss.com/docs/installation/using-vite)。
+参考：[RustDesk 远程 ID 与跨服务器中继解析](https://github.com/rustdesk/rustdesk/blob/1.5.5/src/client.rs#L2817-L2843)、[RustDesk 1.4.9 连接 URI 解析](https://github.com/rustdesk/rustdesk/blob/1.4.9/flutter/lib/common.dart)、[Tauri 2 文档](https://v2.tauri.app/)、[Tailwind CSS Vite 集成](https://tailwindcss.com/docs/installation/using-vite)。
 
 ## 目录
 

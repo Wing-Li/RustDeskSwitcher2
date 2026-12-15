@@ -1,13 +1,13 @@
 [package]
-name = "rustdesk-switcher"
+name = "rustdesk-switcher2"
 version = "0.3.1"
 description = "轻量的跨平台 RustDesk 连接管理器"
-authors = ["RustDesk Switcher 开发者"]
+authors = ["RustDeskSwitcher2 开发者"]
 edition = "2021"
 
 
 [lib]
-name = "rustdesk_switcher_lib"
+name = "rustdesk_switcher2_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

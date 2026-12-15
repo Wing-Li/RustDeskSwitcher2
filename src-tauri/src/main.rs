@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    rustdesk_switcher_lib::run()
+    rustdesk_switcher2_lib::run()
 }
