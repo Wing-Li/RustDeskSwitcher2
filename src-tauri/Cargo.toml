@@ -1,6 +1,6 @@
 [package]
 name = "rustdesk-switcher2"
-version = "0.3.1"
+version = "0.4.0"
 description = "轻量的跨平台 RustDesk 连接管理器"
 authors = ["RustDeskSwitcher2 开发者"]
 edition = "2021"
